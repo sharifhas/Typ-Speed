@@ -25,6 +25,7 @@ export interface TypingStats {
   missedChars: number;
   time: number;          // Elapsed seconds
   errors: number;
+  replayData?: ReplayData;
 }
 
 export interface WpmHistoryPoint {
@@ -32,6 +33,26 @@ export interface WpmHistoryPoint {
   wpm: number;
   rawWpm: number;
   errors: number;
+  wordIndex?: number; // added for perfect ghost path interpolation
+}
+
+export interface ReplayKeystroke {
+  key: string;
+  timestamp: number; // ms since test started
+  correct: boolean;
+  wordIndex: number;
+  charIndex: number;
+}
+
+export interface ReplayData {
+  keystrokes: ReplayKeystroke[];
+}
+
+export interface GhostData {
+  sessionId: string;
+  wpmHistory: { time: number; wordIndex: number }[];
+  finalWpm: number;
+  finalAccuracy: number;
 }
 
 export interface TypingSession {
@@ -50,6 +71,7 @@ export interface TypingSession {
   wpmHistory: WpmHistoryPoint[];
   errorChars: Record<string, number>;
   slowKeys?: Record<string, number>; // key -> avg reaction time in ms
+  replayData?: ReplayData; // keystroke telemetry logs saved for replay playback
 }
 
 export interface UserProfile {

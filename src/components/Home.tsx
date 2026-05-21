@@ -94,6 +94,63 @@ export default function Home({ onStartTraining, onExploreLearnPath }: HomeProps)
         </div>
       </div>
 
+      {/* 4. PLATINUM FAQ ACCORDION SECTION */}
+      <div id="landing-faq" className="mt-20 border-t border-neutral-900/60 pt-12 max-w-4xl mx-auto text-left">
+        <div className="text-center md:text-left mb-8 space-y-1">
+          <h3 className="font-sans text-xl font-bold tracking-tight text-white uppercase flex items-center justify-center md:justify-start gap-2">
+            <Trophy size={16} className="text-[#E2B714]" />
+            <span>Frequently Asked Questions</span>
+          </h3>
+          <p className="text-xs text-neutral-500 font-sans">Everything you need to know about typing speeds, AI diagnostic engines, and custom multiplayer challenges.</p>
+        </div>
+
+        <div className="space-y-3 font-sans">
+          {[
+            {
+              q: "How is my typing speed (WPM) and accuracy calculated?",
+              a: "Your Word-Per-Minute (WPM) speed is calculated using the official typing metrics: (Total Keystrokes / 5) / (Time in Minutes). Accuracy represents the percentage of correct key entries, keeping you dialed into clean, error-free finger placement stability."
+            },
+            {
+              q: "How do 1v1 Custom Rooms track speeds online?",
+              a: "When you spin up a custom chamber, you receive a unique 6-character room code. When a friend joins, a synchronized key listener polls both machines in real-time. This translates your keystroke performance live onto dual horizontal progression spaceships!"
+            },
+            {
+              q: "What benefits do I unlock by registering a custom account?",
+              a: "Registering an account on our full-stack server backs up your typing history securely, allows you to change display names, choose premium prestige badges, save personalized country codes, display yourself on global leaderboards, and map streak days."
+            },
+            {
+              q: "How does the Gemini AI Coach formulate target practice?",
+              a: "Once you log a few speed drills, you can click 'Generate AI Core Report'. Gemini scans slow key transitions or recurring typo patterns, provides qualitative diagnostics, and dynamically builds custom training paragraphs targeting those specific finger sequences."
+            }
+          ].map((item, idx) => {
+            const [localOpen, setLocalOpen] = React.useState(false);
+            return (
+              <div 
+                key={idx} 
+                className="rounded-xl border border-neutral-900/80 bg-[#0A0A0A]/85 overflow-hidden transition-all duration-300"
+              >
+                <button
+                  type="button"
+                  onClick={() => setLocalOpen(!localOpen)}
+                  className="w-full flex items-center justify-between p-4 text-left text-xs font-bold text-white hover:text-[#E2B714] font-mono uppercase tracking-wider transition"
+                >
+                  <span>{item.q}</span>
+                  <span className={`text-[#E2B714] font-sans transition-transform duration-300 ${localOpen ? 'rotate-90' : ''}`}>
+                    ▶
+                  </span>
+                </button>
+                
+                {localOpen && (
+                  <div className="p-4 pt-0 border-t border-neutral-900 text-neutral-400 text-xs leading-relaxed font-sans bg-black/40 animate-fade-in">
+                    {item.a}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Aesthetic layout credit lines */}
       <div className="mt-20 border-t border-neutral-900/60 pt-6 text-center max-w-sm mx-auto">
         <p className="font-mono text-[9px] text-neutral-600 tracking-wider uppercase">

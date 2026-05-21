@@ -192,3 +192,118 @@ export function playLevelUpSound(volume: number = 0.5) {
     // block safe
   }
 }
+
+/**
+ * Word Complete: micro chime
+ */
+export function playWordCompleteChime(volume: number = 0.5) {
+  if (volume <= 0) return;
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now); // A5 high note chimes
+    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.08); // micro swell
+
+    gain.gain.setValueAtTime(volume * 0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(now + 0.15);
+  } catch {
+    // block safe
+  }
+}
+
+/**
+ * Race Start Beep: short warning block countdown
+ */
+export function playRaceStartBeep(volume: number = 0.5, highPitch: boolean = false) {
+  if (volume <= 0) return;
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(highPitch ? 880 : 440, now);
+
+    gain.gain.setValueAtTime(volume * 0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(now + 0.18);
+  } catch {}
+}
+
+/**
+ * Race Winner Fanfare: triumph brass chords play-out
+ */
+export function playRaceWinnerFanfare(volume: number = 0.5) {
+  if (volume <= 0) return;
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const now = ctx.currentTime;
+    
+    const playTriumphantNote = (freq: number, start: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth'; // brassy timbre
+      osc.frequency.setValueAtTime(freq, start);
+      
+      // Low pass filter to make it warmer
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1200, start);
+
+      gain.gain.setValueAtTime(volume * 0.1, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    };
+
+    // Upbeat fanfare arpeggio chords
+    playTriumphantNote(523.25, now, 0.12); // C5
+    playTriumphantNote(659.25, now + 0.10, 0.12); // E5
+    playTriumphantNote(783.99, now + 0.20, 0.12); // G5
+    playTriumphantNote(1046.50, now + 0.30, 0.40); // C6 power sustain
+  } catch {}
+}
+
+/**
+ * Race Loss: gentle defeat descending tone
+ */
+export function playRaceLossTone(volume: number = 0.5) {
+  if (volume <= 0) return;
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(293.66, now); // D4
+    osc.frequency.exponentialRampToValueAtTime(146.83, now + 0.4); // Slide down to D3
+
+    gain.gain.setValueAtTime(volume * 0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(now + 0.5);
+  } catch {}
+}
+

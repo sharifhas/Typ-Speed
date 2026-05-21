@@ -12,7 +12,7 @@ import Dashboard from './components/Dashboard';
 import Multiplayer from './components/Multiplayer';
 import Leaderboard from './components/Leaderboard';
 import Settings from './components/Settings';
-import Auth from './components/Auth';
+import AuthScreen from './components/AuthScreen';
 import WpmChart from './components/WpmChart';
 
 import { useTypingEngine } from './hooks/useTypingEngine';
@@ -676,6 +676,7 @@ export default function App() {
               {/* RACING STAGE */}
               {activeTab === 'multiplayer' && (
                 <Multiplayer 
+                  user={user}
                   settings={settings}
                   onRecordPracticeSession={(w, a, lvl) => handleRecordSession(w, a, lvl)} 
                 />
@@ -720,7 +721,7 @@ export default function App() {
               onExploreLearnPath={() => setActiveTab('learn')} 
             />
           )}
-          {activeTab === 'login' && <Auth onLogin={handleLogin} />}
+          {activeTab === 'login' && <AuthScreen onLoginSuccess={handleLogin} onCancel={() => setActiveTab('home')} />}
         </main>
       )}
     </div>

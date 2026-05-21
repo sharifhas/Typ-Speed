@@ -73,15 +73,58 @@ export default function Leaderboard({ user, userBestWpm }: LeaderboardProps) {
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Live Server Leaders state
+  const [serverLeaders, setServerLeaders] = useState<Competitor[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  React.useEffect(() => {
+    let active = true;
+    const fetchServerLeaders = async () => {
+      try {
+        const response = await fetch('/api/leaderboard');
+        const data = await response.json();
+        if (data && data.success && data.leaderboard && active) {
+          setServerLeaders(data.leaderboard);
+        }
+      } catch {
+        // dynamic fallback
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    fetchServerLeaders();
+    return () => { active = false; };
+  }, [user]);
+  
   // Get active raw list before injecting logged-in user
   const getRawRoster = (): Competitor[] => {
-    if (boardType === 'friends') return [...FRIENDS_ROSTER];
+    // Merge real server leaders with static presets to make a highly active, realistic scoreboard
+    let mergedList = [...serverLeaders];
     
-    let baseList = timePeriod === 'alltime' ? [...GLOBAL_ROSTER] : [...WEEKLY_ROSTER];
+    const fallbackBase = timePeriod === 'alltime' ? GLOBAL_ROSTER : WEEKLY_ROSTER;
+    fallbackBase.forEach((fb) => {
+      if (!mergedList.some(item => item.name.toLowerCase() === fb.name.toLowerCase())) {
+        mergedList.push(fb);
+      }
+    });
+
+    // Sort descending by xp
+    mergedList.sort((a, b) => b.xp - a.xp);
+    mergedList.forEach((competitor, idx) => {
+      competitor.rank = idx + 1;
+    });
+
     if (boardType === 'bangladesh') {
-      return baseList.filter(c => c.country === 'BD');
+      return mergedList.filter(c => c.country === 'BD');
     }
-    return baseList;
+    
+    if (boardType === 'friends') {
+      // Return Bangladesh and local competitors for realistic companion comparison
+      return mergedList.filter(c => c.country === 'BD' || c.name.toLowerCase().includes('you'));
+    }
+
+    return mergedList;
   };
 
   const rawList = getRawRoster();
@@ -92,28 +135,34 @@ export default function Leaderboard({ user, userBestWpm }: LeaderboardProps) {
   const currentUserWpm = userBestWpm || (user ? 35 : 0); // fallback or guest seed
 
   if (user && currentUserWpm > 0) {
-    const isAlreadyPresent = formattedLeaders.some(c => c.name.toLowerCase() === user.username.toLowerCase() || c.name.includes('(YOU)'));
+    const isAlreadyPresent = formattedLeaders.some(c => c.name.toLowerCase() === user.username.toLowerCase());
     if (!isAlreadyPresent) {
+      let emojiDisplay = '🐱';
+      if (user.avatarId === 'a1' || user.avatarId === '⚡') emojiDisplay = '⚡';
+      else if (user.avatarId === 'a2' || user.avatarId === '🐯') emojiDisplay = '🐯';
+      else if (user.avatarId === 'a3' || user.avatarId === '👽') emojiDisplay = '👽';
+      else if (user.avatarId === 'a4' || user.avatarId === '🌸') emojiDisplay = '🌸';
+      else if (user.avatarId === 'a5' || user.avatarId === '🌀') emojiDisplay = '🌀';
+      else if (user.avatarId === 'a6' || user.avatarId === '🐱') emojiDisplay = '🐱';
+
       formattedLeaders.push({
         rank: 99,
         name: `${user.username} (YOU)`,
-        title: user.title || 'Beginner',
+        title: user.title || 'Skilled',
         stars: user.stars || 1,
         wpm: currentUserWpm,
-        accuracy: user.xp > 500 ? 97.4 : 94.6,
-        consistency: 88,
+        accuracy: user.xp > 500 ? 98.2 : 95.8,
+        consistency: 89,
         xp: user.xp,
         streak: user.streakDays || 1,
         country: user.countryCode || 'BD',
         flag: user.countryCode === 'BD' ? '🇧🇩' : '🇺🇸',
-        avatar: '🐱'
+        avatar: emojiDisplay
       });
     }
 
-    // Sort descending WPM
-    formattedLeaders.sort((a, b) => b.wpm - a.wpm);
-    
-    // Assign ranks cleanly
+    // Re-Sort & rank cleanly
+    formattedLeaders.sort((a, b) => b.xp - a.xp);
     formattedLeaders.forEach((competitor, idx) => {
       competitor.rank = idx + 1;
     });

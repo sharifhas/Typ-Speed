@@ -93,9 +93,12 @@ export const getTitleFromXp = (xp: number) => {
 export default function Dashboard({ user, settings, sessions, onGenerateCustomAIText, onUpdateUser }: DashboardProps) {
   const [activeSubTab, setActiveSubTab] = useState<'telemetry' | 'prestige' | 'tasks'>('telemetry');
   
-  // Bio editor state
-  const [isEditingBio, setIsEditingBio] = useState(false);
+  // Profile editor states
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [editedUsername, setEditedUsername] = useState(user.username || '');
+  const [editedCountry, setEditedCountry] = useState(user.countryCode || 'BD');
   const [editedBio, setEditedBio] = useState(user.bio || '');
+  const [editedAvatar, setEditedAvatar] = useState(user.avatarId || 'a1');
 
   // AI advisor state
   const [analyzing, setAnalyzing] = useState(false);
@@ -108,6 +111,17 @@ export default function Dashboard({ user, settings, sessions, onGenerateCustomAI
       return null;
     }
   });
+
+  // Weekly Report States
+  const [weeklyReport, setWeeklyReport] = useState<any>(() => {
+    try {
+      const saved = localStorage.getItem('typing_master_weekly_report');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [compilingWeekly, setCompilingWeekly] = useState(false);
 
   // Calculate statistics metrics
   const totals = sessions.length;
@@ -223,14 +237,49 @@ export default function Dashboard({ user, settings, sessions, onGenerateCustomAI
     onUpdateUser(updatedUser);
   };
 
-  // Submit Bio changes
-  const handleSubmitBio = () => {
-    setIsEditingBio(false);
-    const updated: UserProfile = {
-      ...user,
-      bio: editedBio
-    };
-    onUpdateUser(updated);
+  // Submit Profile changes
+  const handleSubmitProfile = async () => {
+    setIsEditingProfile(false);
+    
+    try {
+      const response = await fetch('/api/auth/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: user.id,
+          username: editedUsername,
+          countryCode: editedCountry,
+          avatarId: editedAvatar,
+          bio: editedBio,
+          xp: user.xp,
+          stars: user.stars,
+          title: user.title,
+          coins: user.coins
+        })
+      });
+      const data = await response.json();
+      if (data && data.success) {
+        onUpdateUser(data.user);
+      } else {
+        const updated: UserProfile = {
+          ...user,
+          username: editedUsername,
+          countryCode: editedCountry,
+          avatarId: editedAvatar,
+          bio: editedBio
+        };
+        onUpdateUser(updated);
+      }
+    } catch {
+      const updated: UserProfile = {
+        ...user,
+        username: editedUsername,
+        countryCode: editedCountry,
+        avatarId: editedAvatar,
+        bio: editedBio
+      };
+      onUpdateUser(updated);
+    }
   };
 
   // Extract error characters
@@ -331,6 +380,54 @@ export default function Dashboard({ user, settings, sessions, onGenerateCustomAI
     }
   };
 
+  const handleCompileWeeklyReport = async () => {
+    setCompilingWeekly(true);
+    try {
+      const weakKeysStr = Object.keys(errorCharAggregate).slice(0, 3).join(', ') || 'f, j';
+      const prevWeekVal = Math.max(10, avgWpm - 4);
+
+      const response = await fetch('/api/gemini/weekly-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionCount: totals,
+          avgWpm,
+          prevWeekWpm: prevWeekVal,
+          avgAccuracy,
+          totalMinutes: Math.round(totals * 0.75),
+          mostImproved: 'Space timing stability',
+          weakKeys: weakKeysStr
+        })
+      });
+
+      const data = await response.json();
+      if (data && !data.error) {
+        setWeeklyReport(data);
+        localStorage.setItem('typing_master_weekly_report', JSON.stringify(data));
+      }
+    } catch (err) {
+      console.error('Failed to compile report:', err);
+    } finally {
+      setCompilingWeekly(false);
+    }
+  };
+
+  const getContributionGrid = () => {
+    const days = 91; // 13 weeks
+    const gridPoints = [];
+    const now = new Date();
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(now.getDate() - i);
+      const dStr = d.toDateString();
+      const count = sessions.filter(s => new Date(s.createdAt).toDateString() === dStr).length;
+      gridPoints.push({ date: d, count });
+    }
+    return gridPoints;
+  };
+
+  const contributions = getContributionGrid();
+
   const activeAvatar = PRESET_AVATARS.find(a => a.id === user.avatarId) || PRESET_AVATARS[0];
   const userRankMeta = getTitleFromXp(user.xp);
 
@@ -343,70 +440,154 @@ export default function Dashboard({ user, settings, sessions, onGenerateCustomAI
         <div className="absolute top-0 right-0 -mr-12 -mt-12 h-36 w-36 bg-[#E2B714]/10 rounded-full blur-[80px]" />
         
         <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div className="flex items-center space-x-4">
-            
-            {/* Animated avatar shield */}
-            <div className="h-16 w-16 md:h-20 md:w-20 rounded-2xl bg-gradient-to-br from-[#E2B714] to-[#7C5CFC] p-0.5 flex-shrink-0 shadow-lg relative">
-              <div className="h-full w-full bg-[#0F0F0F] rounded-[14px] flex items-center justify-center text-3xl filter drop-shadow">
-                {activeAvatar.emoji}
-              </div>
-              <div className="absolute -bottom-1 -right-1 bg-neutral-950 border border-neutral-800 text-[#E2B714] rounded-full px-1.5 py-0.2 text-[8px] font-black uppercase shadow-md flex items-center space-x-0.5">
-                <Star size={7} className="fill-current" />
-                <span>Lv.{Math.floor(user.xp / 400) + 1}</span>
-              </div>
-            </div>
-
-            {/* Title / Stars / name columns */}
-            <div className="space-y-1.5 text-left">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-sans text-xl font-bold tracking-tight text-white md:text-2xl">{user.username}</h2>
-                <span title={user.countryCode === 'BD' ? 'Bangladesh Office' : 'US Office'}>
-                  {user.countryCode === 'BD' ? '🇧🇩' : '🇺🇸'}
-                </span>
-                <span className={`border px-2 py-0.2 rounded-full text-[8.5px] uppercase tracking-wider font-extrabold shadow-sm ${userRankMeta.color}`}>
-                  {userRankMeta.title}
-                </span>
-              </div>
-
-              {/* Stars display */}
-              <div className="flex items-center space-x-1">
-                {Array.from({ length: 5 }).map((_, idx) => (
-                  <Star 
-                    key={idx} 
-                    size={11} 
-                    className={idx < userRankMeta.stars ? "text-amber-400 fill-amber-400" : "text-neutral-700"} 
-                  />
-                ))}
-                <span className="text-[10px] text-neutral-500 font-mono ml-2">({user.xp} Total XP)</span>
-              </div>
-
-              {/* Editable Bio segment */}
-              <div className="pt-0.5 flex items-center space-x-2">
-                {isEditingBio ? (
-                  <div className="flex items-center space-x-1">
+          <div className="flex-1">
+            {isEditingProfile ? (
+              <div className="bg-[#070707]/90 border border-neutral-900 rounded-xl p-4 space-y-4 text-left font-mono">
+                <h4 className="text-[#E2B714] text-xs font-bold uppercase tracking-wider">Enhance Profile Settings</h4>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Username editing block */}
+                  <div className="space-y-1">
+                    <label className="text-neutral-500 text-[10px] uppercase font-bold">Display Profile Name</label>
                     <input
                       type="text"
-                      value={editedBio}
-                      onChange={(e) => setEditedBio(e.target.value)}
-                      maxLength={80}
-                      className="bg-[#111] border border-neutral-800 text-xs px-2 py-1 rounded max-w-xs text-white"
+                      value={editedUsername}
+                      onChange={(e) => setEditedUsername(e.target.value.replace(/\s+/g, ''))}
+                      maxLength={15}
+                      className="w-full bg-[#111] border border-neutral-800 text-white rounded p-2 text-xs outline-none focus:border-[#E2B714]"
                     />
-                    <button onClick={handleSubmitBio} className="bg-[#E2B714] text-black px-2 py-1 text-[10px] font-bold rounded">Save</button>
-                    <button onClick={() => setIsEditingBio(false)} className="text-neutral-500 text-[10px] px-1 hover:text-white">Cancel</button>
                   </div>
-                ) : (
-                  <p className="text-xs text-neutral-400">
-                    {user.bio || "Crafting finger placements systematic rhythms."}{' '}
-                    <button 
-                      onClick={() => setIsEditingBio(true)} 
-                      className="text-[10px] text-[#E2B714] hover:underline"
+
+                  {/* Country Flag selection */}
+                  <div className="space-y-1">
+                    <label className="text-neutral-500 text-[10px] uppercase font-bold">Nationality Flag</label>
+                    <select
+                      value={editedCountry}
+                      onChange={(e) => setEditedCountry(e.target.value)}
+                      className="w-full bg-[#111] border border-neutral-800 text-white rounded p-2 text-xs outline-none focus:border-[#E2B714]"
                     >
-                      (Edit Bio)
-                    </button>
-                  </p>
-                )}
+                      <option value="BD">🇧🇩 Bangladesh</option>
+                      <option value="US">🇺🇸 United States</option>
+                      <option value="CA">🇨🇦 Canada</option>
+                      <option value="JP">🇯🇵 Japan</option>
+                      <option value="DE">🇩🇪 Germany</option>
+                      <option value="GB">🇬🇧 United Kingdom</option>
+                      <option value="FR">🇫🇷 France</option>
+                      <option value="IN">🇮🇳 India</option>
+                      <option value="AU">🇦🇺 Australia</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Avatar select row */}
+                <div className="space-y-1">
+                  <label className="text-neutral-500 text-[10px] uppercase font-bold block">Select Custom Active Avatar</label>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {PRESET_AVATARS.map((av) => (
+                      <button
+                        key={av.id}
+                        type="button"
+                        onClick={() => setEditedAvatar(av.id)}
+                        className={`h-8 w-8 rounded flex items-center justify-center text-md border transition ${
+                          editedAvatar === av.id 
+                            ? 'bg-[#E2B714]/15 border-[#E2B714] text-white scale-105' 
+                            : 'bg-black border-neutral-800 hover:border-neutral-700'
+                        }`}
+                      >
+                        {av.emoji}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bio text block */}
+                <div className="space-y-1">
+                  <label className="text-neutral-500 text-[10px] uppercase font-bold">Personal Bio</label>
+                  <input
+                    type="text"
+                    value={editedBio}
+                    onChange={(e) => setEditedBio(e.target.value)}
+                    maxLength={100}
+                    placeholder="Describe your typing passion..."
+                    className="w-full bg-[#111] border border-neutral-800 text-white rounded p-2 text-xs outline-none focus:border-[#E2B714]"
+                  />
+                </div>
+
+                {/* Submit / Cancel operations */}
+                <div className="flex space-x-2 pt-2">
+                  <button
+                    onClick={handleSubmitProfile}
+                    className="bg-[#E2B714] text-black hover:bg-[#c9a111] font-bold text-[10px] uppercase tracking-wider px-4 py-1.5 rounded transition"
+                  >
+                    Save Changes
+                  </button>
+                  <button
+                    onClick={() => setIsEditingProfile(false)}
+                    className="border border-neutral-800 text-neutral-400 hover:text-white px-4 py-1.5 rounded text-[10px] uppercase transition"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex items-center space-x-4">
+                {/* Animated avatar shield */}
+                <div className="h-16 w-16 md:h-20 md:w-20 rounded-2xl bg-gradient-to-br from-[#E2B714] to-[#7C5CFC] p-0.5 flex-shrink-0 shadow-lg relative">
+                  <div className="h-full w-full bg-[#0F0F0F] rounded-[14px] flex items-center justify-center text-3xl filter drop-shadow">
+                    {activeAvatar.emoji}
+                  </div>
+                  <div className="absolute -bottom-1 -right-1 bg-neutral-950 border border-neutral-800 text-[#E2B714] rounded-full px-1.5 py-0.2 text-[8px] font-black uppercase shadow-md flex items-center space-x-0.5">
+                    <Star size={7} className="fill-current" />
+                    <span>Lv.{Math.floor(user.xp / 400) + 1}</span>
+                  </div>
+                </div>
+
+                {/* Title / Stars / name columns */}
+                <div className="space-y-1.5 text-left">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-sans text-xl font-bold tracking-tight text-white md:text-2xl">{user.username}</h2>
+                    <span title={user.countryCode === 'BD' ? 'Bangladesh Region' : 'US Region'}>
+                      {user.countryCode === 'BD' ? '🇧🇩' : user.countryCode === 'US' ? '🇺🇸' : 
+                       user.countryCode === 'JP' ? '🇯🇵' : user.countryCode === 'CA' ? '🇨🇦' : 
+                       user.countryCode === 'DE' ? '🇩🇪' : user.countryCode === 'GB' ? '🇬🇧' : 
+                       user.countryCode === 'FR' ? '🇫🇷' : user.countryCode === 'IN' ? '🇮🇳' : '🌏'}
+                    </span>
+                    <span className={`border px-2 py-0.2 rounded-full text-[8.5px] uppercase tracking-wider font-extrabold shadow-sm ${userRankMeta.color}`}>
+                      {userRankMeta.title}
+                    </span>
+                    <button
+                      onClick={() => {
+                        setEditedUsername(user.username);
+                        setEditedCountry(user.countryCode || 'BD');
+                        setEditedAvatar(user.avatarId || 'a1');
+                        setEditedBio(user.bio || '');
+                        setIsEditingProfile(true);
+                      }}
+                      className="text-[9px] text-[#E2B714] hover:underline bg-[#E2B714]/10 hover:bg-[#E2B714]/20 border border-[#E2B714]/20 rounded px-1.5 py-0.5 transition font-mono uppercase font-bold"
+                    >
+                      Edit Profile
+                    </button>
+                  </div>
+
+                  {/* Stars display */}
+                  <div className="flex items-center space-x-1">
+                    {Array.from({ length: 5 }).map((_, idx) => (
+                      <Star 
+                        key={idx} 
+                        size={11} 
+                        className={idx < userRankMeta.stars ? "text-amber-400 fill-amber-400" : "text-neutral-700"} 
+                      />
+                    ))}
+                    <span className="text-[10px] text-neutral-500 font-mono ml-2">({user.xp} Total XP)</span>
+                  </div>
+
+                  {/* Bio segment */}
+                  <p className="text-xs text-neutral-400 leading-normal max-w-xl">
+                    {user.bio || "Crafting finger placements systematic rhythms. Multi-user custom room competition enabled."}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Coins balance and Streak indexes */}
@@ -662,31 +843,162 @@ export default function Dashboard({ user, settings, sessions, onGenerateCustomAI
               )}
             </div>
 
-            {/* Micro heatmap and errors map */}
+            {/* 1. Interactive QWERTY Heatmap */}
             <div className="rounded-xl border border-neutral-900 bg-[#0C0C0C] p-5">
               <div className="flex items-center space-x-2 border-b border-neutral-900 pb-3 mb-4">
-                <ShieldAlert className="text-rose-500" size={15} />
-                <h4 className="font-sans text-xs font-bold uppercase tracking-wider text-white">Sloppy Combination Maps</h4>
+                <ShieldAlert className="text-rose-500 animate-pulse" size={15} />
+                <h4 className="font-sans text-xs font-bold uppercase tracking-wider text-white">QWERTY Error Heatmap</h4>
+              </div>
+              <div className="space-y-1.5 py-1.5">
+                {[
+                  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+                  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+                  ['z', 'x', 'c', 'v', 'b', 'n', 'm']
+                ].map((row, rIdx) => (
+                  <div key={rIdx} className="flex justify-center gap-1">
+                    {row.map((char) => {
+                      const errCount = errorCharAggregate[char] || 0;
+                      let capColor = "bg-neutral-900/60 text-neutral-400 border-neutral-850";
+                      if (errCount > 0 && errCount < 3) {
+                        capColor = "bg-blue-950/40 text-blue-300 border-blue-900/50 shadow-[0_0_8px_rgba(59,130,246,0.1)]";
+                      } else if (errCount >= 3 && errCount < 8) {
+                        capColor = "bg-amber-955/40 text-amber-300 border-amber-900/50 shadow-[0_0_8px_rgba(245,158,11,0.1)]";
+                      } else if (errCount >= 8) {
+                        capColor = "bg-rose-955/40 text-rose-300 border-rose-900/50 shadow-[0_0_12px_rgba(244,63,94,0.2)]";
+                      }
+                      return (
+                        <div 
+                          key={char} 
+                          title={`${char.toUpperCase()}: ${errCount} lifetime errors`}
+                          className={`w-7 h-7 sm:w-8 sm:h-8 rounded flex items-center justify-center text-xs font-mono font-bold uppercase border cursor-default transition-all duration-300 hover:scale-105 ${capColor}`}
+                        >
+                          {char}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-between items-center text-[9px] font-mono text-neutral-600 mt-3 pt-2.5 border-t border-neutral-950">
+                <span>Touch coordinate accuracy</span>
+                <div className="flex gap-1.5 items-center">
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 bg-neutral-900 rounded-full" /> Cold
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 bg-blue-900 rounded-full" /> Mild
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 bg-amber-900 rounded-full" /> Mid
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 bg-rose-900 rounded-full" /> Hot
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. GitHub-Style Practice Grid */}
+            <div className="rounded-xl border border-neutral-900 bg-[#0C0C0C] p-5">
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-neutral-900">
+                <div className="flex items-center space-x-2">
+                  <Calendar className="text-emerald-500" size={15} />
+                  <h4 className="font-sans text-xs font-bold uppercase tracking-wider text-white">90-Day Contribution Heatmap</h4>
+                </div>
+                <span className="text-[10px] text-neutral-500 font-mono">{contributions.filter(c => c.count > 0).length} active days</span>
+              </div>
+              
+              <div className="flex flex-wrap gap-[3px] justify-center max-w-full overflow-hidden py-1">
+                {contributions.map((day, idx) => {
+                  let cellBg = "bg-neutral-900 border-[#1c1c1c]/40";
+                  if (day.count === 1) cellBg = "bg-[#004d26]/60 border-[#004d26]/40 shadow-sm";
+                  else if (day.count === 2) cellBg = "bg-[#00803f]/60 border-[#00803f]/40";
+                  else if (day.count >= 3) cellBg = "bg-[#00e371]/80 border-[#00e371]/40 shadow-[0_0_8px_rgba(16,185,129,0.2)]";
+
+                  return (
+                    <div 
+                      key={idx}
+                      title={`${day.date.toLocaleDateString()}: ${day.count} sessions completed`}
+                      className={`w-[11px] h-[11px] rounded-[2px] border ${cellBg} transition`}
+                    />
+                  );
+                })}
+              </div>
+              <p className="text-[9.5px] font-mono text-[#444] text-center mt-2.5">
+                Each tile reports execution ticks over the preceding quarter fiscal.
+              </p>
+            </div>
+
+            {/* 3. AI Weekly Progress Report Card */}
+            <div className="rounded-xl border border-neutral-900 bg-[#0C0C0C] p-5">
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-neutral-900">
+                <div className="flex items-center space-x-2">
+                  <Brain className="text-[#E2B714]" size={15} />
+                  <h4 className="font-sans text-xs font-bold uppercase tracking-wider text-white">AI Weekly Progress Report</h4>
+                </div>
+                {weeklyReport && (
+                  <button 
+                    onClick={handleCompileWeeklyReport}
+                    className="text-[9px] text-[#E2B714] font-bold hover:underline"
+                  >
+                    Recalculate
+                  </button>
+                )}
               </div>
 
-              {sortedErrors.length === 0 ? (
-                <p className="text-xs text-neutral-500 text-center py-6 font-mono">No spelling mistakes registered.</p>
+              {!weeklyReport ? (
+                <div className="text-center py-4 space-y-3">
+                  <p className="text-xs text-neutral-400 leading-normal">
+                    Aggregate training runs over the preceding 7 days to compile a deep productivity report from your AI Coach.
+                  </p>
+                  <button
+                    onClick={handleCompileWeeklyReport}
+                    disabled={compilingWeekly}
+                    className="w-full flex items-center justify-center space-x-2 rounded-lg bg-neutral-950 border border-neutral-850 hover:bg-[#111] text-white font-bold py-2.5 text-xs transition disabled:opacity-40"
+                  >
+                    {compilingWeekly ? (
+                      <>
+                        <Loader2 size={13} className="animate-spin text-[#E2B714]" />
+                        <span>Generating report forecasts...</span>
+                      </>
+                    ) : (
+                      <span>Request AI Weekly Report</span>
+                    )}
+                  </button>
+                </div>
               ) : (
-                <div className="space-y-3 font-mono text-xs">
-                  {sortedErrors.map(({ char, count }) => (
-                    <div key={char}>
-                      <div className="flex justify-between text-[11px] mb-1">
-                        <span className="text-white font-bold bg-neutral-900 px-1 py-0.2 border border-neutral-800 rounded">{char.toUpperCase()}</span>
-                        <span className="text-rose-500 font-bold">{count} typos</span>
-                      </div>
-                      <div className="h-1 bg-neutral-950 border border-neutral-950 rounded-full overflow-hidden">
-                        <div 
-                          className="h-full bg-rose-500 rounded-full" 
-                          style={{ width: `${Math.min(100, (count / sessions.length) * 50)}%` }}
-                        />
-                      </div>
+                <div className="space-y-4 text-xs">
+                  <div className="bg-neutral-950/80 border border-neutral-900/60 p-3 rounded-lg leading-relaxed relative">
+                    <span className="text-[8px] bg-amber-500/15 text-[#E2B714] font-black border border-amber-500/20 px-1 py-0.2 rounded absolute -top-2 right-2.5 uppercase font-[#955] tracking-widest">Headline</span>
+                    <p className="text-neutral-200 mt-1 font-sans italic font-medium">"{weeklyReport.headline}"</p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="bg-neutral-950/80 border border-neutral-900/60 p-2.5 rounded-lg text-center space-y-0.5">
+                      <span className="text-[9.2px] text-neutral-500 font-bold uppercase tracking-wider block">WPM Delta</span>
+                      <span className="text-emerald-400 font-mono font-bold text-xs">{weeklyReport.wpmChange}</span>
                     </div>
-                  ))}
+
+                    <div className="bg-neutral-950/80 border border-neutral-900/60 p-2.5 rounded-lg text-center space-y-0.5">
+                      <span className="text-[9.2px] text-neutral-500 font-bold uppercase tracking-wider block">Forecast 30D</span>
+                      <span className="text-indigo-400 font-mono font-bold text-xs">{weeklyReport.predictedWpm30d} WPM</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 text-[11px]">
+                    <div className="flex justify-between items-start">
+                      <span className="text-neutral-500">Weekly Achievement:</span>
+                      <span className="text-neutral-300 text-right font-medium max-w-[130px]">{weeklyReport.topWin}</span>
+                    </div>
+                    <div className="flex justify-between items-start">
+                      <span className="text-neutral-500">Struggling Spot:</span>
+                      <span className="text-neutral-300 text-right font-medium max-w-[130px]">{weeklyReport.focusNext}</span>
+                    </div>
+                    <div className="flex justify-between items-start">
+                      <span className="text-neutral-500">Practice Goal:</span>
+                      <span className="text-[#E2B714] text-right font-bold max-w-[130px]">{weeklyReport.practiceGoal}</span>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
