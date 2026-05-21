@@ -1,0 +1,6 @@
+{
+  "name": "TYP Speed",
+  "description": "An AI-powered professional typing test and systematic 5-level learning platform supporting metrics reporting, weakness detection, and interactive coaching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
